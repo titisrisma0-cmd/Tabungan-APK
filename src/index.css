@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  --color-primary: #E88BB5;
+  --color-primary-dark: #D66E9E;
+  --color-secondary: #F7C8DC;
+  --color-bg-pastel: #FFF5F9;
+  --color-card: #FFFFFF;
+  --color-ink: #493642;
+  --color-muted: #A18C98;
+  --color-success: #79BFA0;
+  --color-warning: #F3B96D;
+  --color-danger: #E87886;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: #FFF5F9;
+    color: #493642;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.soft-shadow {
+  box-shadow: 0 8px 24px -6px rgba(232, 139, 181, 0.16), 0 2px 6px -1px rgba(73, 54, 66, 0.04);
+}
+
+.soft-shadow-sm {
+  box-shadow: 0 4px 12px -2px rgba(232, 139, 181, 0.14);
+}
+
+.pastel-gradient {
+  background: linear-gradient(135deg, #F7C8DC 0%, #E88BB5 100%);
+}
+
+.pastel-gradient-soft {
+  background: linear-gradient(135deg, #FFF5F9 0%, #FDEAF2 100%);
+}
+
+/* Safe area padding for mobile bottom navigation */
+.pb-safe-nav {
+  padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+.animate-float-slow {
+  animation: floatSlow 4s ease-in-out infinite;
+}
