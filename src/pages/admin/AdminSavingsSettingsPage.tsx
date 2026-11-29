@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Save, Calendar, History, Sparkles, CheckCircle2, Clock, Calculator } from 'lucide-react'
+import { Save, Calendar, History, Sparkles, CheckCircle2, Clock, Calculator, Edit3, Trash2, X } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { savingsService } from '../../services/savingsService'
@@ -21,6 +21,7 @@ import {
 } from '../../utils/format'
 import { calculateTotalTargetForGroup } from '../../utils/calculations'
 import { TableSkeleton } from '../../components/common/Skeleton'
+import { ConfirmModal } from '../../components/common/ConfirmModal'
 
 const groupSchema = z.object({
   name: z.string().min(3, 'Nama tabungan minimal 3 karakter'),
@@ -66,6 +67,18 @@ export function AdminSavingsSettingsPage() {
   const [savingRule, setSavingRule] = useState(false)
   const [settings, setSettings] = useState<SavingsSetting[]>([])
   const [histories, setHistories] = useState<SavingsSettingHistory[]>([])
+
+  // State edit & hapus histori aturan
+  const [editingSetting, setEditingSetting] = useState<SavingsSetting | null>(null)
+  const [editAmount, setEditAmount] = useState('')
+  const [editFreq, setEditFreq] = useState<DepositFrequency>('daily')
+  const [editFrom, setEditFrom] = useState('')
+  const [editUntil, setEditUntil] = useState('')
+  const [editNote, setEditNote] = useState('')
+  const [savingEdit, setSavingEdit] = useState(false)
+
+  const [deletingSetting, setDeletingSetting] = useState<SavingsSetting | null>(null)
+  const [deletingBusy, setDeletingBusy] = useState(false)
 
   const groupForm = useForm<GroupForm>({
     resolver: zodResolver(groupSchema) as never,
@@ -318,6 +331,78 @@ export function AdminSavingsSettingsPage() {
   }
 
   const currentActiveSetting = settings.find((s) => !s.effective_until) ?? settings[0]
+
+  const syncTargetAfterRuleChange = async () => {
+    if (!activeGroup) return
+    const updatedSettings = await savingsService.getSettings(activeGroup.id)
+    if (activeGroup.end_date) {
+      const { totalTarget } = calculateTotalTargetForGroup(
+        activeGroup.start_date,
+        activeGroup.end_date,
+        updatedSettings
+      )
+      await savingsService.updateGroup(activeGroup.id, { target_amount: totalTarget })
+      await refreshActiveGroup()
+    }
+    await loadSettings()
+  }
+
+  const openEditSetting = (s: SavingsSetting) => {
+    setEditingSetting(s)
+    setEditAmount(String(s.deposit_amount))
+    setEditFreq(s.frequency)
+    setEditFrom(s.effective_from)
+    setEditUntil(s.effective_until || '')
+    setEditNote(s.custom_schedule?.note || '')
+  }
+
+  const handleSaveEditSetting = async () => {
+    if (!editingSetting) return
+    const numAmt = Number(editAmount)
+    if (numAmt < 500 || !editFrom) {
+      showToast('Nominal minimal Rp500 dan tanggal berlaku wajib diisi', 'error')
+      return
+    }
+    if (editUntil && editUntil < editFrom) {
+      showToast('Tanggal berakhir tidak boleh lebih awal dari tanggal mulai', 'error')
+      return
+    }
+    setSavingEdit(true)
+    try {
+      await savingsService.updateSavingsSettingById(editingSetting.id, {
+        deposit_amount: numAmt,
+        frequency: editFreq,
+        effective_from: editFrom,
+        effective_until: editUntil || null,
+        custom_schedule: {
+          ...editingSetting.custom_schedule,
+          note: editNote || undefined,
+        },
+      })
+      setEditingSetting(null)
+      showToast('Aturan setoran berhasil diperbarui!', 'success')
+      await syncTargetAfterRuleChange()
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Gagal memperbarui aturan'), 'error')
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
+  const handleConfirmDeleteSetting = async () => {
+    if (!deletingSetting) return
+    setDeletingBusy(true)
+    try {
+      await savingsService.deleteSavingsSettingById(deletingSetting.id)
+      setDeletingSetting(null)
+      showToast('Aturan setoran berhasil dihapus!', 'success')
+      await syncTargetAfterRuleChange()
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Gagal menghapus aturan'), 'error')
+    } finally {
+      setDeletingBusy(false)
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -605,26 +690,49 @@ export function AdminSavingsSettingsPage() {
               {settings.map((s) => (
                 <div
                   key={s.id}
-                  className="p-4 rounded-2xl bg-[#FFF5F9]/70 border border-[#F7C8DC]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  className="p-4 rounded-2xl bg-[#FFF5F9]/70 border border-[#F7C8DC]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div>
-                    <p className="text-sm font-extrabold text-[#493642]">
-                      {formatIDR(s.deposit_amount)} / {getFrequencyLabel(s.frequency)}
-                    </p>
-                    <p className="text-xs text-[#A18C98]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-extrabold text-[#493642]">
+                        {formatIDR(s.deposit_amount)} / {getFrequencyLabel(s.frequency)}
+                      </p>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                          s.effective_until
+                            ? 'bg-[#A18C98]/15 text-[#6D5A65]'
+                            : 'bg-[#79BFA0]/15 text-[#3B8263]'
+                        }`}
+                      >
+                        {s.effective_until ? 'Arsip Aturan Lama' : 'Aktif Saat Ini'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#A18C98] mt-0.5">
                       Berlaku: {formatDateID(s.effective_from)} —{' '}
                       {s.effective_until ? formatDateID(s.effective_until) : 'Sekarang'}
+                      {s.custom_schedule?.note ? ` • ${s.custom_schedule.note}` : ''}
                     </p>
                   </div>
-                  <span
-                    className={`px-3 py-1 rounded-full text-xs font-bold w-fit ${
-                      s.effective_until
-                        ? 'bg-[#A18C98]/15 text-[#6D5A65]'
-                        : 'bg-[#79BFA0]/15 text-[#3B8263]'
-                    }`}
-                  >
-                    {s.effective_until ? 'Arsip Aturan Lama' : 'Aktif Saat Ini'}
-                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditSetting(s)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#F7C8DC] text-xs font-bold text-[#D66E9E] hover:bg-[#FFF5F9] transition cursor-pointer"
+                      title="Edit aturan ini"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeletingSetting(s)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#E87886]/40 text-xs font-bold text-[#E87886] hover:bg-[#E87886]/10 transition cursor-pointer"
+                      title="Hapus aturan ini"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Hapus</span>
+                    </button>
+                  </div>
                 </div>
               ))}
 
@@ -652,6 +760,121 @@ export function AdminSavingsSettingsPage() {
           )}
         </div>
       )}
+
+      {/* Modal Edit Aturan Setoran */}
+      {editingSetting && (
+        <div className="fixed inset-0 z-50 bg-[#493642]/45 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-md rounded-3xl p-6 border border-[#F7C8DC] soft-shadow space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-[#493642]">Edit Aturan Setoran</h3>
+              <button
+                type="button"
+                onClick={() => setEditingSetting(null)}
+                className="p-1.5 rounded-xl bg-[#FFF5F9] text-[#493642] cursor-pointer"
+                aria-label="Tutup modal edit"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-[#493642] mb-1">Nominal (Rp)</label>
+                <input
+                  type="number"
+                  step="500"
+                  value={editAmount}
+                  onChange={(e) => setEditAmount(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-2xl border border-[#F7C8DC] text-sm font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#493642] mb-1">Frekuensi</label>
+                <select
+                  value={editFreq}
+                  onChange={(e) => setEditFreq(e.target.value as DepositFrequency)}
+                  className="w-full px-3.5 py-2.5 rounded-2xl border border-[#F7C8DC] text-sm bg-white"
+                >
+                  <option value="daily">Harian</option>
+                  <option value="weekly">Mingguan</option>
+                  <option value="monthly">Bulanan</option>
+                  <option value="custom">Jadwal Khusus</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-[#493642] mb-1">Berlaku Mulai</label>
+                <input
+                  type="date"
+                  value={editFrom}
+                  onChange={(e) => setEditFrom(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-2xl border border-[#F7C8DC] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#493642] mb-1">
+                  Berakhir (Opsional)
+                </label>
+                <input
+                  type="date"
+                  value={editUntil}
+                  onChange={(e) => setEditUntil(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-2xl border border-[#F7C8DC] text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#493642] mb-1">Catatan (Opsional)</label>
+              <input
+                type="text"
+                value={editNote}
+                onChange={(e) => setEditNote(e.target.value)}
+                placeholder="Catatan kesepakatan..."
+                className="w-full px-3.5 py-2.5 rounded-2xl border border-[#F7C8DC] text-sm"
+              />
+            </div>
+
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setEditingSetting(null)}
+                className="flex-1 py-2.5 rounded-2xl border border-[#F7C8DC] text-xs font-bold text-[#A18C98] cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={savingEdit}
+                onClick={handleSaveEditSetting}
+                className="flex-1 py-2.5 rounded-2xl pastel-gradient text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                {savingEdit ? 'Menyimpan...' : 'Simpan Perubahan'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Hapus Aturan */}
+      <ConfirmModal
+        open={Boolean(deletingSetting)}
+        title="Hapus Aturan Setoran?"
+        description={
+          deletingSetting
+            ? `Aturan ${formatIDR(deletingSetting.deposit_amount)} / ${getFrequencyLabel(
+                deletingSetting.frequency
+              )} (${formatDateID(deletingSetting.effective_from)}) akan dihapus dan total target akan dihitung ulang.`
+            : ''
+        }
+        confirmLabel="Ya, Hapus"
+        variant="danger"
+        loading={deletingBusy}
+        onCancel={() => setDeletingSetting(null)}
+        onConfirm={handleConfirmDeleteSetting}
+      />
     </div>
   )
 }

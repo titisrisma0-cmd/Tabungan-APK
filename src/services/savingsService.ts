@@ -107,6 +107,37 @@ export const savingsService = {
     return data as string
   },
 
+  async updateSavingsSettingById(
+    settingId: string,
+    payload: {
+      deposit_amount: number
+      frequency: DepositFrequency
+      effective_from: string
+      effective_until?: string | null
+      custom_schedule?: CustomSchedule
+    }
+  ): Promise<SavingsSetting> {
+    const { data, error } = await supabase
+      .from('savings_settings')
+      .update({
+        deposit_amount: payload.deposit_amount,
+        frequency: payload.frequency,
+        effective_from: payload.effective_from,
+        effective_until: payload.effective_until || null,
+        custom_schedule: payload.custom_schedule ?? {},
+      })
+      .eq('id', settingId)
+      .select()
+      .single()
+    if (error) throw error
+    return data as SavingsSetting
+  },
+
+  async deleteSavingsSettingById(settingId: string): Promise<void> {
+    const { error } = await supabase.from('savings_settings').delete().eq('id', settingId)
+    if (error) throw error
+  },
+
   // === CALCULATIONS & SUMMARIES ===
   async getMemberSummary(groupId: string, memberId: string): Promise<MemberSavingsSummary | null> {
     const { data, error } = await supabase.rpc('get_member_savings_summary', {
