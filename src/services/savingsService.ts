@@ -183,7 +183,19 @@ export const savingsService = {
         redirect_to: `${window.location.origin}/reset-password`,
       },
     })
-    if (error) throw error
+    if (error) {
+      let detail = error.message
+      try {
+        const ctx = (error as { context?: Response }).context
+        if (ctx && typeof ctx.json === 'function') {
+          const body = await ctx.json()
+          if (body?.error) detail = body.error
+        }
+      } catch {
+        // ignore JSON parse error
+      }
+      throw new Error(detail)
+    }
     if (data?.error) throw new Error(data.error)
     return data as { user_id: string; message: string }
   },
