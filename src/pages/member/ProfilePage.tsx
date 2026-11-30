@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Camera, Save, Lock, Download, CheckCircle2 } from 'lucide-react'
+import { Camera, Save, Lock, Download, CheckCircle2, LogOut } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { usePWA } from '../../context/PWAContext'
 import { useToast } from '../../context/ToastContext'
@@ -10,6 +11,7 @@ import { savingsService } from '../../services/savingsService'
 import { supabase } from '../../lib/supabase'
 import { isValidWhatsAppNumber } from '../../utils/format'
 import { Avatar } from '../../components/common/Avatar'
+import { PasswordInput } from '../../components/common/PasswordInput'
 import { PushNotificationCard } from '../../components/pwa/PushNotificationCard'
 
 const profileSchema = z.object({
@@ -21,9 +23,10 @@ const profileSchema = z.object({
 type ProfileForm = z.infer<typeof profileSchema>
 
 export function ProfilePage() {
-  const { user, profile, refreshProfile } = useAuth()
+  const { user, profile, refreshProfile, signOut } = useAuth()
   const { isInstalled, openInstallModal } = usePWA()
   const { showToast } = useToast()
+  const navigate = useNavigate()
 
   const [savingProfile, setSavingProfile] = useState(false)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
@@ -174,13 +177,13 @@ export function ProfilePage() {
           <span>Ganti Password</span>
         </h3>
         <div className="flex flex-col sm:flex-row gap-3">
-          <input
-            type="password"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="Password baru (minimal 6 karakter)"
-            className="flex-1 px-3.5 py-2.5 rounded-2xl border border-[#F7C8DC] text-sm"
-          />
+          <div className="flex-1">
+            <PasswordInput
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Password baru (minimal 6 karakter)"
+            />
+          </div>
           <button
             type="button"
             onClick={handleChangePassword}
@@ -221,6 +224,19 @@ export function ProfilePage() {
           </button>
         )}
       </div>
+
+      {/* Logout Button (Penting untuk HP) */}
+      <button
+        type="button"
+        onClick={async () => {
+          await signOut()
+          navigate('/login', { replace: true })
+        }}
+        className="w-full py-3.5 rounded-2xl bg-[#E87886]/15 hover:bg-[#E87886]/25 border border-[#E87886]/30 text-[#E87886] text-sm font-extrabold transition flex items-center justify-center gap-2 cursor-pointer"
+      >
+        <LogOut className="w-4 h-4" />
+        <span>Keluar dari Akun</span>
+      </button>
     </div>
   )
 }

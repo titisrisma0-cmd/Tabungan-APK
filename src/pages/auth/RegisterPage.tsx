@@ -3,11 +3,12 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { User, AtSign, Mail, Phone, Lock, UserPlus } from 'lucide-react'
+import { User, AtSign, Mail, Phone, UserPlus } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { isValidWhatsAppNumber } from '../../utils/format'
 import { AppLogo } from '../../components/common/CuteIllustration'
+import { PasswordInput } from '../../components/common/PasswordInput'
 
 const registerSchema = z
   .object({
@@ -137,29 +138,13 @@ export function RegisterPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
               <label className="block text-xs font-bold text-[#493642] mb-1">Password</label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-[#A18C98] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="password"
-                  placeholder="Minimal 6 karakter"
-                  {...register('password')}
-                  className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-[#F7C8DC] bg-[#FFF5F9]/50 text-sm focus:outline-none focus:ring-2 focus:ring-[#E88BB5]"
-                />
-              </div>
+              <PasswordInput placeholder="Minimal 6 karakter" {...register('password')} />
               {errors.password && <p className="text-xs text-[#E87886] mt-1">{errors.password.message}</p>}
             </div>
 
             <div>
               <label className="block text-xs font-bold text-[#493642] mb-1">Konfirmasi Password</label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-[#A18C98] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="password"
-                  placeholder="Ulangi password"
-                  {...register('confirmPassword')}
-                  className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-[#F7C8DC] bg-[#FFF5F9]/50 text-sm focus:outline-none focus:ring-2 focus:ring-[#E88BB5]"
-                />
-              </div>
+              <PasswordInput placeholder="Ulangi password" {...register('confirmPassword')} />
               {errors.confirmPassword && (
                 <p className="text-xs text-[#E87886] mt-1">{errors.confirmPassword.message}</p>
               )}

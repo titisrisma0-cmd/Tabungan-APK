@@ -3,10 +3,11 @@ import { useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Lock, CheckCircle2 } from 'lucide-react'
+import { CheckCircle2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useToast } from '../../context/ToastContext'
 import { AppLogo } from '../../components/common/CuteIllustration'
+import { PasswordInput } from '../../components/common/PasswordInput'
 
 const schema = z
   .object({
@@ -57,29 +58,13 @@ export function ResetPasswordPage() {
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div>
             <label className="block text-xs font-bold text-[#493642] mb-1.5">Password Baru</label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-[#A18C98] absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                placeholder="Minimal 6 karakter"
-                {...register('password')}
-                className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-[#F7C8DC] bg-[#FFF5F9]/50 text-sm focus:outline-none focus:ring-2 focus:ring-[#E88BB5]"
-              />
-            </div>
+            <PasswordInput placeholder="Minimal 6 karakter" {...register('password')} />
             {errors.password && <p className="text-xs text-[#E87886] mt-1">{errors.password.message}</p>}
           </div>
 
           <div>
             <label className="block text-xs font-bold text-[#493642] mb-1.5">Konfirmasi Password</label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-[#A18C98] absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                placeholder="Ulangi password baru"
-                {...register('confirmPassword')}
-                className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-[#F7C8DC] bg-[#FFF5F9]/50 text-sm focus:outline-none focus:ring-2 focus:ring-[#E88BB5]"
-              />
-            </div>
+            <PasswordInput placeholder="Ulangi password baru" {...register('confirmPassword')} />
             {errors.confirmPassword && (
               <p className="text-xs text-[#E87886] mt-1">{errors.confirmPassword.message}</p>
             )}

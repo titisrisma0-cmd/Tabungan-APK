@@ -285,6 +285,16 @@ export function AppLayout() {
                 {profile?.full_name || 'Pengguna'}
               </span>
             </button>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="lg:hidden p-2 rounded-2xl bg-[#E87886]/10 text-[#E87886] hover:bg-[#E87886]/20 transition cursor-pointer"
+              aria-label="Keluar"
+              title="Keluar"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
           </div>
         </header>
 
