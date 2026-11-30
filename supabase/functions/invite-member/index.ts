@@ -28,9 +28,12 @@ serve(async (req) => {
     const userClient = createClient(supabaseUrl, anonKey, {
       global: { headers: { Authorization: authHeader } },
     })
-    const { data: { user }, error: userError } = await userClient.auth.getUser()
+    const {
+      data: { user },
+      error: userError,
+    } = await userClient.auth.getUser()
     if (userError || !user) {
-      return new Response(JSON.stringify({ error: 'Invalid token' }), {
+      return new Response(JSON.stringify({ error: 'Token sesi tidak valid. Silakan login ulang.' }), {
         status: 401,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
@@ -44,48 +47,103 @@ serve(async (req) => {
       .single()
 
     if (roleData?.role !== 'admin') {
-      return new Response(JSON.stringify({ error: 'Hanya admin utama yang dapat mengundang anggota.' }), {
-        status: 403,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      })
+      return new Response(
+        JSON.stringify({ error: 'Hanya admin utama yang dapat mengundang anggota.' }),
+        {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        }
+      )
     }
 
     const { email, full_name, username, phone, group_id, redirect_to } = await req.json()
     if (!email || !full_name || !phone || !group_id) {
-      return new Response(JSON.stringify({ error: 'Email, nama lengkap, nomor WhatsApp, dan grup wajib diisi.' }), {
-        status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      })
+      return new Response(
+        JSON.stringify({ error: 'Email, nama lengkap, nomor WhatsApp, dan grup wajib diisi.' }),
+        {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        }
+      )
     }
 
-    // Invite user via Supabase Auth Admin API (sends email for member to set password)
-    const { data: inviteData, error: inviteError } = await adminClient.auth.admin.inviteUserByEmail(
-      email,
-      {
-        data: { full_name, username, phone },
+    const cleanEmail = String(email).trim().toLowerCase()
+    const cleanUsername = username ? String(username).trim().replace(/\s+/g, '_') : null
+
+    let newUserId: string | null = null
+    let emailSent = true
+    let actionLink: string | null = null
+
+    // 1. Try standard inviteUserByEmail
+    const { data: inviteData, error: inviteError } =
+      await adminClient.auth.admin.inviteUserByEmail(cleanEmail, {
+        data: { full_name, username: cleanUsername, phone },
         redirectTo: redirect_to || undefined,
-      }
-    )
-
-    if (inviteError) {
-      return new Response(JSON.stringify({ error: inviteError.message }), {
-        status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
-    }
 
-    const newUserId = inviteData.user.id
+    if (!inviteError && inviteData?.user) {
+      newUserId = inviteData.user.id
+    } else {
+      const errMsg = (inviteError?.message || '').toLowerCase()
+
+      // Check if user already exists in auth.users
+      if (errMsg.includes('already') || errMsg.includes('registered') || errMsg.includes('exists')) {
+        const { data: existingProf } = await adminClient
+          .from('profiles')
+          .select('id')
+          .ilike('email', cleanEmail)
+          .maybeSingle()
+
+        if (!existingProf?.id) {
+          return new Response(
+            JSON.stringify({
+              error:
+                'Email ini sudah terdaftar. Gunakan tab "Tambah Akun Terdaftar" untuk memasukkannya ke grup.',
+            }),
+            { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          )
+        }
+        newUserId = existingProf.id
+        emailSent = false
+      } else {
+        // Fallback when Supabase free-tier SMTP blocks/rate-limits invite email:
+        // Create user directly + generate activation/password-setup link for WhatsApp sharing
+        const { data: createdData, error: createErr } =
+          await adminClient.auth.admin.createUser({
+            email: cleanEmail,
+            email_confirm: true,
+            user_metadata: { full_name, username: cleanUsername, phone },
+          })
+
+        if (createErr || !createdData?.user) {
+          return new Response(
+            JSON.stringify({
+              error: createErr?.message || inviteError?.message || 'Gagal membuat akun anggota.',
+            }),
+            { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          )
+        }
+
+        newUserId = createdData.user.id
+        emailSent = false
+
+        const { data: linkData } = await adminClient.auth.admin.generateLink({
+          type: 'recovery',
+          email: cleanEmail,
+          options: { redirectTo: redirect_to || undefined },
+        })
+        actionLink = linkData?.properties?.action_link || null
+      }
+    }
 
     // Ensure profile fields are up to date
-    await adminClient
-      .from('profiles')
-      .upsert({
-        id: newUserId,
-        full_name,
-        username: username || null,
-        email,
-        phone,
-      })
+    await adminClient.from('profiles').upsert({
+      id: newUserId,
+      full_name,
+      username: cleanUsername,
+      email: cleanEmail,
+      phone,
+    })
 
     // Ensure member role
     await adminClient
@@ -93,12 +151,10 @@ serve(async (req) => {
       .upsert({ user_id: newUserId, role: 'member' }, { onConflict: 'user_id' })
 
     // Add to savings group
-    await adminClient
-      .from('group_members')
-      .upsert(
-        { group_id, user_id: newUserId, status: 'active' },
-        { onConflict: 'group_id,user_id' }
-      )
+    await adminClient.from('group_members').upsert(
+      { group_id, user_id: newUserId, status: 'active' },
+      { onConflict: 'group_id,user_id' }
+    )
 
     // Audit log
     await adminClient.from('activity_logs').insert({
@@ -106,14 +162,18 @@ serve(async (req) => {
       action: 'INVITE_MEMBER',
       entity_type: 'group_members',
       entity_id: newUserId,
-      details: { email, full_name, group_id },
+      details: { email: cleanEmail, full_name, group_id, email_sent: emailSent },
     })
 
     return new Response(
       JSON.stringify({
         success: true,
         user_id: newUserId,
-        message: `Undangan berhasil dikirim ke ${email}`,
+        email_sent: emailSent,
+        action_link: actionLink,
+        message: emailSent
+          ? `Undangan berhasil dikirim ke email ${cleanEmail}!`
+          : `Akun ${full_name} berhasil dibuat & ditambahkan ke grup!`,
       }),
       {
         status: 200,
@@ -121,9 +181,12 @@ serve(async (req) => {
       }
     )
   } catch (err) {
-    return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'Internal error' }), {
-      status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    })
+    return new Response(
+      JSON.stringify({ error: err instanceof Error ? err.message : 'Internal error' }),
+      {
+        status: 500,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      }
+    )
   }
 })

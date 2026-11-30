@@ -17,7 +17,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { savingsService } from '../../services/savingsService'
 import type { AdminMemberSummary } from '../../types/database'
-import { formatIDR, isValidWhatsAppNumber } from '../../utils/format'
+import { formatIDR, isValidWhatsAppNumber, normalizeWhatsAppNumber } from '../../utils/format'
 import { Avatar } from '../../components/common/Avatar'
 import { StatusBadge } from '../../components/common/StatusBadge'
 import { TableSkeleton } from '../../components/common/Skeleton'
@@ -58,6 +58,12 @@ export function AdminMembersPage() {
   const [inviteMode, setInviteMode] = useState<'invite' | 'existing'>('invite')
   const [existingEmail, setExistingEmail] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [inviteErrorMsg, setInviteErrorMsg] = useState<string | null>(null)
+  const [inviteLinkInfo, setInviteLinkInfo] = useState<{
+    fullName: string
+    phone: string
+    link: string
+  } | null>(null)
 
   const [editingMember, setEditingMember] = useState<AdminMemberSummary | null>(null)
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
@@ -118,6 +124,8 @@ export function AdminMembersPage() {
   const handleInviteSubmit = async (values: InviteForm) => {
     if (!activeGroup) return
     setSubmitting(true)
+    setInviteErrorMsg(null)
+    setInviteLinkInfo(null)
     try {
       const res = await savingsService.inviteMember({
         email: values.email,
@@ -126,12 +134,23 @@ export function AdminMembersPage() {
         phone: values.phone,
         group_id: activeGroup.id,
       })
-      showToast(res.message || 'Undangan berhasil dikirim!', 'success')
-      setInviteOpen(false)
-      inviteForm.reset()
+      showToast(res.message || 'Anggota berhasil ditambahkan!', 'success')
       await loadMembers()
+      if (res.email_sent === false && res.action_link) {
+        setInviteLinkInfo({
+          fullName: values.full_name,
+          phone: values.phone,
+          link: res.action_link,
+        })
+        inviteForm.reset()
+      } else {
+        setInviteOpen(false)
+        inviteForm.reset()
+      }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Gagal mengundang anggota', 'error')
+      const msg = err instanceof Error ? err.message : 'Gagal mengundang anggota'
+      setInviteErrorMsg(msg)
+      showToast(msg, 'error')
     } finally {
       setSubmitting(false)
     }
@@ -421,12 +440,55 @@ export function AdminMembersPage() {
               <h3 className="text-lg font-extrabold text-[#493642]">Tambah / Undang Anggota</h3>
               <button
                 type="button"
-                onClick={() => setInviteOpen(false)}
+                onClick={() => {
+                  setInviteOpen(false)
+                  setInviteErrorMsg(null)
+                  setInviteLinkInfo(null)
+                }}
                 className="p-1.5 rounded-xl text-[#A18C98] hover:text-[#493642]"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            {inviteErrorMsg && (
+              <div className="mb-3 p-3 rounded-2xl bg-[#E87886]/15 border border-[#E87886]/40 text-xs font-semibold text-[#E87886]">
+                {inviteErrorMsg}
+              </div>
+            )}
+
+            {inviteLinkInfo && (
+              <div className="mb-4 p-4 rounded-2xl bg-[#79BFA0]/15 border border-[#79BFA0]/40 space-y-2.5 text-xs">
+                <p className="font-extrabold text-[#3B8263]">
+                  Akun {inviteLinkInfo.fullName} sudah dibuat & masuk grup!
+                </p>
+                <p className="text-[#493642]">
+                  Karena batas email gratis Supabase aktif, kirim link ini ke WhatsApp temanmu agar ia bisa langsung atur password:
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(inviteLinkInfo.link)
+                      showToast('Link aktivasi disalin!', 'success')
+                    }}
+                    className="px-3 py-2 rounded-xl bg-white border border-[#79BFA0]/50 font-bold text-[#3B8263] cursor-pointer"
+                  >
+                    Salin Link Aktivasi
+                  </button>
+                  <a
+                    href={`https://wa.me/${normalizeWhatsAppNumber(inviteLinkInfo.phone).replace(/^\+/, '')}?text=${encodeURIComponent(
+                      `Halo ${inviteLinkInfo.fullName}! Kamu sudah dimasukkan ke grup Tabungan-APK. Klik link ini untuk atur password akunmu: ${inviteLinkInfo.link}`
+                    )}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3 py-2 rounded-xl pastel-gradient text-white font-bold"
+                  >
+                    Kirim ke WhatsApp
+                  </a>
+                </div>
+              </div>
+            )}
 
             <div className="flex gap-2 mb-4 p-1 bg-[#FFF5F9] rounded-2xl border border-[#F7C8DC]">
               <button

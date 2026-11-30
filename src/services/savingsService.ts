@@ -176,7 +176,7 @@ export const savingsService = {
     username?: string
     phone: string
     group_id: string
-  }): Promise<{ user_id: string; message: string }> {
+  }): Promise<{ user_id: string; message: string; email_sent?: boolean; action_link?: string | null }> {
     const { data, error } = await supabase.functions.invoke('invite-member', {
       body: {
         ...payload,
@@ -197,7 +197,7 @@ export const savingsService = {
       throw new Error(detail)
     }
     if (data?.error) throw new Error(data.error)
-    return data as { user_id: string; message: string }
+    return data as { user_id: string; message: string; email_sent?: boolean; action_link?: string | null }
   },
 
   async addExistingUserToGroup(groupId: string, email: string): Promise<void> {
